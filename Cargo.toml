@@ -1,0 +1,24 @@
+[package]
+name = "mp3-catalog"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+id3 = "1.10"
+lofty = "0.21"
+askama = "0.12"
+clap = { version = "4.5", features = ["derive"] }
+walkdir = "2.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+chrono = "0.4"
+tokio = { version = "1", features = ["full"] }
+axum = "0.7"
+tower-http = { version = "0.5", features = ["fs", "cors"] }
+tower = "0.4"
+hyper = { version = "1", features = ["full"] }
+
+[[bin]]
+name = "mp3-catalog"
+path = "src/main.rs"
