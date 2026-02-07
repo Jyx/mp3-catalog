@@ -8,35 +8,35 @@ all: fmt clippy build install
 # Format code
 fmt:
 	@echo "Running cargo fmt..."
-	@cd /home/jyx/tmp/mp3-catalog && cargo fmt
+	@cd /home/jyx/devel/mp3-catalog && cargo fmt
 
 # Run clippy
 clippy:
 	@echo "Running cargo clippy..."
-	@cd /home/jyx/tmp/mp3-catalog && cargo clippy --release 2>&1 | grep -v "^warning:" | head -20 || true
+	@cd /home/jyx/devel/mp3-catalog && cargo clippy --release 2>&1 | grep -v "^warning:" | head -20 || true
 
 # Build release binary
 build:
 	@echo "Building release binary..."
-	@cd /home/jyx/tmp/mp3-catalog && cargo build --release
+	@cd /home/jyx/devel/mp3-catalog && cargo build --release
 
 # Install binary to $HOME/bin
 install:
 	@echo "Installing to $(HOME)/bin/mp3-catalog..."
-	@cp /home/jyx/tmp/mp3-catalog/target/release/mp3-catalog $(HOME)/bin/
+	@cp /home/jyx/devel/mp3-catalog/target/release/mp3-catalog $(HOME)/bin/
 	@echo "Done! Binary installed at $(HOME)/bin/mp3-catalog"
 
 # Clean build artifacts
 clean:
 	@echo "Cleaning build artifacts..."
-	@cd /home/jyx/tmp/mp3-catalog && cargo clean
+	@cd /home/jyx/devel/mp3-catalog && cargo clean
 	@echo "Cleaned!"
 
 # Quick build without formatting/clippy (for development)
 quick:
 	@echo "Quick build..."
-	@cd /home/jyx/tmp/mp3-catalog && cargo build --release
-	@cp /home/jyx/tmp/mp3-catalog/target/release/mp3-catalog $(HOME)/bin/
+	@cd /home/jyx/devel/mp3-catalog && cargo build --release
+	@cp /home/jyx/devel/mp3-catalog/target/release/mp3-catalog $(HOME)/bin/
 	@echo "Done!"
 
 # Show help

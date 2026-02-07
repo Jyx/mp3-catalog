@@ -14,6 +14,7 @@ pub struct Track {
     pub duration: Option<Duration>,
     pub has_cover: bool,
     pub track_number: Option<u32>,
+    pub mtime: Option<u64>,
 }
 
 impl Track {

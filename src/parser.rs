@@ -1,15 +1,24 @@
+use crate::cache::Cache;
 use crate::models::Track;
 use anyhow::{Context, Result};
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::PictureType;
 use lofty::probe::Probe;
 use lofty::tag::Accessor;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use walkdir::WalkDir;
 
-pub fn scan_directory(dir: &Path, traverse: bool) -> Result<Vec<Track>> {
-    let mut tracks = Vec::new();
+pub fn scan_directory(
+    dir: &Path,
+    traverse: bool,
+    cache: &Option<Cache>,
+    db_mtimes: &HashMap<PathBuf, u64>,
+) -> Result<(Vec<Track>, Vec<PathBuf>, HashSet<PathBuf>)> {
+    // First, collect all MP3 file paths
+    let mut mp3_files = Vec::new();
 
     if traverse {
         for entry in WalkDir::new(dir)
@@ -21,10 +30,7 @@ pub fn scan_directory(dir: &Path, traverse: bool) -> Result<Vec<Track>> {
             let path = entry.path();
             if let Some(ext) = path.extension() {
                 if ext.to_string_lossy().to_lowercase() == "mp3" {
-                    match parse_mp3(path) {
-                        Ok(track) => tracks.push(track),
-                        Err(e) => eprintln!("Warning: Failed to parse {:?}: {}", path, e),
-                    }
+                    mp3_files.push(path.to_path_buf());
                 }
             }
         }
@@ -36,17 +42,101 @@ pub fn scan_directory(dir: &Path, traverse: bool) -> Result<Vec<Track>> {
             if path.is_file() {
                 if let Some(ext) = path.extension() {
                     if ext.to_string_lossy().to_lowercase() == "mp3" {
-                        match parse_mp3(&path) {
-                            Ok(track) => tracks.push(track),
-                            Err(e) => eprintln!("Warning: Failed to parse {:?}: {}", path, e),
-                        }
+                        mp3_files.push(path);
                     }
                 }
             }
         }
     }
 
-    tracks.sort_by(|a, b| {
+    // Create a set of all found paths for tracking deleted files
+    let all_found_paths: HashSet<PathBuf> = mp3_files.iter().cloned().collect();
+
+    let total_files = mp3_files.len();
+    if total_files > 0 {
+        println!("  Found {} MP3 files", total_files);
+    }
+
+    // Use cache to separate cached tracks from tracks that need parsing
+    let (cached_tracks, needs_parsing) = crate::cache::get_cached_tracks(cache, &mp3_files);
+
+    // Check mtimes against database - only parse files that are new or changed
+    let mut unchanged_tracks = Vec::new();
+    let mut changed_or_new_paths = Vec::new();
+
+    for path in needs_parsing {
+        if let Some(current_mtime) = get_file_mtime(&path) {
+            if let Some(stored_mtime) = db_mtimes.get(&path) {
+                if current_mtime == *stored_mtime {
+                    // File unchanged, skip parsing
+                    unchanged_tracks.push(path);
+                    continue;
+                }
+            }
+        }
+        // File is new or changed, needs parsing
+        changed_or_new_paths.push(path);
+    }
+
+    // Report statistics
+    if let Some(ref _cache_data) = cache {
+        if !cached_tracks.is_empty() {
+            println!("  Using cache for {} tracks", cached_tracks.len());
+        }
+    }
+
+    if !unchanged_tracks.is_empty() {
+        println!(
+            "  {} tracks unchanged (will load from DB)",
+            unchanged_tracks.len()
+        );
+    }
+
+    if !changed_or_new_paths.is_empty() {
+        println!(
+            "  Parsing {} new/changed tracks",
+            changed_or_new_paths.len()
+        );
+    }
+
+    // Parse only the files that need it
+    let mut parsed_tracks = cached_tracks;
+    let total_to_parse = changed_or_new_paths.len();
+    let mut success_count = 0;
+    let mut fail_count = 0;
+
+    for (i, path) in changed_or_new_paths.iter().enumerate() {
+        // Print progress every 100 files or at the end
+        if total_to_parse > 100 && (i + 1) % 100 == 0 {
+            print!("\r  Parsing {}/{} files...", i + 1, total_to_parse);
+            std::io::Write::flush(&mut std::io::stdout()).ok();
+        }
+
+        match parse_mp3(path) {
+            Ok(track) => {
+                parsed_tracks.push(track);
+                success_count += 1;
+            }
+            Err(e) => {
+                eprintln!("\n  Warning: Failed to parse {:?}: {}", path, e);
+                fail_count += 1;
+            }
+        }
+    }
+
+    if total_to_parse > 100 {
+        println!(); // Newline after progress
+    }
+
+    if fail_count > 0 {
+        println!(
+            "  Successfully parsed: {}, Failed: {}",
+            success_count, fail_count
+        );
+    }
+
+    // Sort all tracks
+    parsed_tracks.sort_by(|a, b| {
         let a_key = format!(
             "{} - {}",
             a.artist.as_deref().unwrap_or(""),
@@ -60,7 +150,15 @@ pub fn scan_directory(dir: &Path, traverse: bool) -> Result<Vec<Track>> {
         a_key.cmp(&b_key)
     });
 
-    Ok(tracks)
+    Ok((parsed_tracks, changed_or_new_paths, all_found_paths))
+}
+
+fn get_file_mtime(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
 }
 
 fn parse_mp3(path: &Path) -> Result<Track> {
@@ -96,6 +194,8 @@ fn parse_mp3(path: &Path) -> Result<Track> {
 
     let has_cover = tag.is_some_and(|t| !t.pictures().is_empty());
 
+    let mtime = get_file_mtime(path);
+
     Ok(Track {
         path: path.to_path_buf(),
         filename,
@@ -107,6 +207,7 @@ fn parse_mp3(path: &Path) -> Result<Track> {
         duration: Some(duration),
         has_cover,
         track_number,
+        mtime,
     })
 }
 
