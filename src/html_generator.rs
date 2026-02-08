@@ -75,10 +75,11 @@ pub fn generate_html(
             border-bottom: 1px solid #2a2a4a;
             display: flex;
             gap: 1rem;
-            flex-wrap: wrap;
             align-items: center;
         }}
-        .search-box {{ flex: 1; min-width: 250px; }}
+        .search-box {{ flex: 0 0 50%; min-width: auto; }}
+        #artistFilterContainer {{ flex: 0 0 25%; }}
+        #genreFilterContainer {{ flex: 0 0 25%; }}
         .search-box input {{
             width: 100%;
             padding: 0.75rem 1rem;
@@ -612,12 +613,22 @@ pub fn generate_html(
             background: #667eea;
             border-radius: 2px;
         }}
+        /* Tablet: Stack search, side-by-side filters */
+        @media (max-width: 1024px) {{
+            .controls {{ flex-wrap: wrap; }}
+            .search-box {{ flex: 0 0 100%; }}
+            #artistFilterContainer {{ flex: 1; }}
+            #genreFilterContainer {{ flex: 1; }}
+        }}
+        /* Mobile: Stack all controls */
         @media (max-width: 768px) {{
             .header h1 {{ font-size: 1.75rem; }}
-            .controls {{ padding: 1rem; }}
+            .controls {{ padding: 1rem; flex-direction: column; }}
+            .search-box, #artistFilterContainer, #genreFilterContainer {{ flex: none; width: 100%; }}
             .container {{ padding: 1rem; }}
             .player-info {{ display: none; }}
             .volume-container {{ display: none; }}
+            .playlist-panel {{ width: 100%; right: -100%; }}
         }}
     </style>
 </head>
@@ -803,7 +814,7 @@ pub fn generate_html(
             }}
 
             grid.innerHTML = tracks.map(track => `
-                <div class="track-card" data-url="${{track.audio_url}}" data-title="${{track.title}}" data-artist="${{track.artist}}">
+                <div class="track-card" data-url="${{track.audio_url}}" data-title="${{track.title}}" data-artist="${{track.artist}}" data-album="${{track.album}}">
                     <div class="cover-container">
                         <div class="cover-placeholder">
                             <svg viewBox="0 0 24 24" width="64" height="64" fill="#2a2a4a">
@@ -1077,6 +1088,7 @@ pub fn generate_html(
                     return;
                 }}
                 this.tracks.push(trackData);
+                this.saveToStorage();
                 this.updateCardIndicators();
                 this.render();
                 this.updateCount();
@@ -1084,11 +1096,10 @@ pub fn generate_html(
 
             addFromCard(card) {{
                 const trackData = {{
-                    url: card.dataset.audioUrl,
+                    url: card.dataset.url,
                     title: card.dataset.title,
                     artist: card.dataset.artist,
-                    album: card.dataset.album,
-                    cover: card.dataset.cover
+                    album: card.dataset.album
                 }};
                 this.add(trackData);
                 
@@ -1110,6 +1121,7 @@ pub fn generate_html(
                 if (this.currentIndex >= index) {{
                     this.currentIndex--;
                 }}
+                this.saveToStorage();
                 this.updateCardIndicators();
                 this.render();
                 this.updateCount();
@@ -1122,6 +1134,7 @@ pub fn generate_html(
                 player.isPlaying = false;
                 player.currentTrack = null;
                 player.updatePlayButton();
+                this.saveToStorage();
                 this.updateCardIndicators();
                 this.render();
                 this.updateCount();
@@ -1192,7 +1205,7 @@ pub fn generate_html(
             updateCardIndicators() {{
                 const trackUrls = new Set(this.tracks.map(t => t.url));
                 document.querySelectorAll('.track-card').forEach(card => {{
-                    card.classList.toggle('in-playlist', trackUrls.has(card.dataset.audioUrl));
+                    card.classList.toggle('in-playlist', trackUrls.has(card.dataset.url));
                 }});
             }}
 
@@ -1210,6 +1223,14 @@ pub fn generate_html(
                     console.error('Failed to load playlist:', e);
                 }}
                 this.updateCount();
+            }}
+
+            saveToStorage() {{
+                try {{
+                    localStorage.setItem('mp3CatalogPlaylist', JSON.stringify(this.tracks));
+                }} catch (e) {{
+                    console.error('Failed to save playlist:', e);
+                }}
             }}
 
             exportM3U() {{
