@@ -13,6 +13,14 @@ impl Database {
         let conn = Connection::open(db_path)
             .with_context(|| format!("Failed to open database at {}", db_path.display()))?;
 
+        // Enable WAL mode for better concurrency and performance
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA cache_size = 10000;
+             PRAGMA temp_store = MEMORY;",
+        )?;
+
         let db = Self { conn };
         db.init_tables()?;
 

@@ -4,10 +4,12 @@ mod html_generator;
 mod m3u_generator;
 mod models;
 mod parser;
+mod scanner;
 mod server;
 
 use crate::config::Config;
 use crate::db::Database;
+use crate::scanner::{parallel_scan_directory, ScanConfig};
 use anyhow::Result;
 use clap::Parser;
 use std::collections::HashSet;
@@ -53,6 +55,10 @@ struct Cli {
     /// Serve only - skip parsing if catalog exists (fastest restart)
     #[arg(long)]
     serve_only: bool,
+
+    /// Number of parallel scanning threads [default: number of CPUs]
+    #[arg(short = 'j', long)]
+    threads: Option<usize>,
 }
 
 fn get_default_output_dir() -> PathBuf {
@@ -88,12 +94,18 @@ async fn main() -> Result<()> {
 
     let output_dir = match cli.output {
         Some(path) => {
+            // Create output directory if it doesn't exist, then canonicalize
+            std::fs::create_dir_all(&path)?;
             let canonical = std::fs::canonicalize(&path)?;
             config.output = Some(canonical.clone());
             canonical
         }
         None => match config.output.clone() {
-            Some(path) => path,
+            Some(path) => {
+                // Ensure the configured output directory exists
+                std::fs::create_dir_all(&path)?;
+                path
+            }
             None => get_default_output_dir(),
         },
     };
@@ -171,8 +183,25 @@ async fn main() -> Result<()> {
 
     println!("Scanning for audio files in: {}", input_dir.display());
 
-    let (parsed_tracks, changed_paths, all_found_paths) =
-        parser::scan_directory(&input_dir, traverse, &db_mtimes)?;
+    // Configure parallel scanning
+    let scan_config = ScanConfig {
+        num_threads: cli.threads.unwrap_or_else(num_cpus::get),
+        channel_capacity: 2000,
+    };
+
+    // Use parallel scanner for better performance
+    let scan_result = parallel_scan_directory(&input_dir, traverse, &db_mtimes, scan_config)?;
+
+    let parsed_tracks = scan_result.tracks;
+    let changed_paths = scan_result.changed_paths;
+    let all_found_paths = scan_result.all_found_paths;
+
+    println!(
+        "  Scan completed in {:.2}s (parsed: {}, unchanged: {})",
+        scan_result.duration.as_secs_f64(),
+        scan_result.parsed_count,
+        scan_result.skipped_count
+    );
 
     // Remove tracks that no longer exist on disk
     if !cli.force_refresh {

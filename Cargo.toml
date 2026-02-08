@@ -21,6 +21,10 @@ tower = "0.4"
 hyper = { version = "1", features = ["full"] }
 rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
 regex = "1"
+jwalk = "0.8"
+crossbeam-channel = "0.5"
+num_cpus = "1.16"
+indicatif = "0.17"
 
 [[bin]]
 name = "mp3-catalog"
