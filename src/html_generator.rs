@@ -381,6 +381,33 @@ pub fn generate_html(
         }}
         .playlist-overlay.open {{ display: block; }}
         .track-card.in-playlist {{ border-color: #667eea; }}
+        /* Toast Notification */
+        .toast-container {{
+            position: fixed;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            pointer-events: none;
+        }}
+        .toast {{
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+            font-size: 0.9rem;
+            font-weight: 500;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+            margin-bottom: 0.5rem;
+            white-space: nowrap;
+        }}
+        .toast.show {{
+            opacity: 1;
+            transform: translateY(0);
+        }}
         .track-card.in-playlist::after {{
             content: '♪';
             position: absolute;
@@ -739,6 +766,9 @@ pub fn generate_html(
         </button>
     </div>
 
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
     <!-- Playlist Panel -->
     <div class="playlist-overlay" id="playlistOverlay" onclick="playlistManager.toggle()"></div>
     <div class="playlist-panel" id="playlistPanel">
@@ -757,6 +787,28 @@ pub fn generate_html(
     </div>
 
     <script>
+        // Toast notification function
+        function showToast(message) {{
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            container.appendChild(toast);
+            
+            // Trigger animation
+            requestAnimationFrame(() => {{
+                toast.classList.add('show');
+            }});
+            
+            // Remove after 2 seconds
+            setTimeout(() => {{
+                toast.classList.remove('show');
+                setTimeout(() => {{
+                    container.removeChild(toast);
+                }}, 300);
+            }}, 2000);
+        }}
+
         // App State
         const state = {{
             currentPage: 1,
@@ -1116,13 +1168,16 @@ pub fn generate_html(
                     artist: card.dataset.artist,
                     album: card.dataset.album
                 }};
-                this.add(trackData);
                 
-                const btn = card.querySelector('.add-to-playlist-btn');
-                btn.style.background = '#4caf50';
-                setTimeout(() => {{
-                    btn.style.background = '';
-                }}, 500);
+                // Check if track already exists before adding
+                const exists = this.tracks.find(t => t.url === trackData.url);
+                if (exists) {{
+                    showToast('Song already in playlist');
+                    return;
+                }}
+                
+                this.add(trackData);
+                showToast(`"${{trackData.title}}" added to playlist`);
             }}
 
             remove(index) {{
