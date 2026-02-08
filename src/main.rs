@@ -172,7 +172,7 @@ async fn main() -> Result<()> {
 
         println!("Serve-only mode: Skipping parsing, using existing database");
         println!("Starting server...");
-        server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
+        server::start_server(output_dir.clone(), input_dir.clone(), port, None).await?;
         return Ok(());
     }
 
@@ -243,8 +243,8 @@ async fn main() -> Result<()> {
             });
 
             // Create progress callback
-            let progress_callback: scanner::ProgressCallback = Box::new(
-                move |processed, total, phase| {
+            let progress_callback: scanner::ProgressCallback =
+                Box::new(move |processed, total, phase| {
                     let percentage = if total > 0 {
                         (processed as f64 / total as f64 * 100.0) as u64
                     } else {
@@ -265,8 +265,7 @@ async fn main() -> Result<()> {
                             processed, total, percentage as f64
                         );
                     }
-                },
-            );
+                });
 
             // Run background scan with incremental updates
             match background_scan_with_progress(
@@ -296,13 +295,12 @@ async fn main() -> Result<()> {
         });
 
         // Start server immediately (doesn't wait for scanning)
-        server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
+        server::start_server(output_dir.clone(), input_dir.clone(), port, Some(app_state)).await?;
     } else {
         // Standard blocking scan mode
         println!("Scanning for audio files in: {}", input_dir.display());
 
-        let scan_result =
-            parallel_scan_directory(&input_dir, traverse, &db_mtimes, scan_config)?;
+        let scan_result = parallel_scan_directory(&input_dir, traverse, &db_mtimes, scan_config)?;
 
         let parsed_tracks = scan_result.tracks;
         let changed_paths = scan_result.changed_paths;
@@ -404,8 +402,7 @@ async fn main() -> Result<()> {
         }
 
         println!("Generating HTML catalog...");
-        html_generator::generate_html(&all_tracks, &html_path, &covers_dir, &input_dir,
-        )?;
+        html_generator::generate_html(&all_tracks, &html_path, &covers_dir, &input_dir)?;
         println!("HTML catalog saved to: {}", html_path.display());
 
         if generate_m3u {
@@ -417,7 +414,7 @@ async fn main() -> Result<()> {
 
         if serve {
             println!("\nStarting server...");
-            server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
+            server::start_server(output_dir.clone(), input_dir.clone(), port, None).await?;
         } else {
             println!(
                 "\nDone! Open {} in your browser to view the catalog.",

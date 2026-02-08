@@ -287,6 +287,7 @@ pub async fn start_server(
     catalog_dir: PathBuf,
     music_dir: PathBuf,
     port: u16,
+    shared_state: Option<Arc<AppState>>,
 ) -> Result<()> {
     println!("╔══════════════════════════════════════════════════════════╗");
     println!("║             Music Catalog Server Started                 ║");
@@ -320,7 +321,10 @@ pub async fn start_server(
     println!("Press Ctrl+C to stop the server");
     println!();
 
-    let state = Arc::new(AppState::new(catalog_dir.clone(), music_dir.clone()));
+    // Use provided shared state or create new one
+    let state = shared_state.unwrap_or_else(|| {
+        Arc::new(AppState::new(catalog_dir.clone(), music_dir.clone()))
+    });
 
     let cors = CorsLayer::permissive();
 
