@@ -21,9 +21,9 @@ struct Cli {
     #[arg(short, long, default_value = ".")]
     input: PathBuf,
 
-    /// Output directory for generated files
-    #[arg(short, long, default_value = "./mp3-catalog")]
-    output: PathBuf,
+    /// Output directory for generated files (default: platform config dir)
+    #[arg(short, long)]
+    output: Option<PathBuf>,
 
     /// Skip M3U playlist generation
     #[arg(long)]
@@ -54,14 +54,20 @@ struct Cli {
     serve_only: bool,
 }
 
+fn get_default_output_dir() -> PathBuf {
+    dirs::config_dir()
+        .expect("Could not determine config directory")
+        .join("mp3-catalog")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let input_dir = std::fs::canonicalize(&cli.input)?;
-    let output_dir = &cli.output;
+    let output_dir = cli.output.unwrap_or_else(get_default_output_dir);
     let html_path = output_dir.join("index.html");
-    let db_path = Database::get_db_path(output_dir);
+    let db_path = Database::get_db_path(&output_dir);
 
     // Handle serve-only mode: skip parsing if catalog exists
     if cli.serve_only {
@@ -78,7 +84,7 @@ async fn main() -> Result<()> {
     }
 
     // Create output directory before opening database
-    std::fs::create_dir_all(output_dir)?;
+    std::fs::create_dir_all(&output_dir)?;
 
     // Initialize database early so we can use it for mtime comparison
     println!("Initializing database...");
@@ -94,7 +100,7 @@ async fn main() -> Result<()> {
         println!("Force refresh: ignoring cache");
         None
     } else {
-        match cache::load_cache(output_dir) {
+        match cache::load_cache(&output_dir) {
             Ok(c) => {
                 if c.is_some() {
                     println!("Loaded cache from previous run");
@@ -221,7 +227,7 @@ async fn main() -> Result<()> {
     }
 
     // Save cache for next run
-    if let Err(e) = cache::save_cache(output_dir, &all_tracks) {
+    if let Err(e) = cache::save_cache(&output_dir, &all_tracks) {
         eprintln!("Warning: Failed to save cache: {}", e);
     } else {
         println!("Saved cache for faster future runs");

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 const CACHE_VERSION: u32 = 1;
-const CACHE_FILENAME: &str = ".mp3-catalog-cache.json";
+const CACHE_FILENAME: &str = "cache.json";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CachedTrack {
