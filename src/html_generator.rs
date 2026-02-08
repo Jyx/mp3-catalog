@@ -1027,22 +1027,25 @@ pub fn generate_html(
                         : 0;
                     text.textContent = `${{status.current_phase}}... ${{status.processed_files.toLocaleString()}}/${{status.total_files.toLocaleString()}} tracks (${{percent}}%)`;
                     
-                    // Refresh track list periodically to show new tracks
-                    if (!lastScanStatus || status.processed_files > lastScanStatus.processed_files + 50) {{
-                        loadTracks(state.currentPage);
-                        loadStats();
-                    }}
+                    // Note: We don't refresh track list during scanning to avoid flickering
+                    // The page will reload automatically when scan completes
                 }} else {{
                     // Hide banner
                     banner.classList.remove('visible');
                     document.body.classList.remove('has-scanning-banner');
-                    
-                    // One final refresh when scan completes
+
+                    // Stop polling since scanning is complete
+                    if (scanStatusInterval) {{
+                        clearInterval(scanStatusInterval);
+                        scanStatusInterval = null;
+                    }}
+
+                    // Reload page when scan completes to show final results
+                    // Add small delay to allow banner to visually disappear first
                     if (lastScanStatus && lastScanStatus.is_scanning) {{
-                        loadTracks(state.currentPage);
-                        loadStats();
-                        loadFilters();
-                        showToast('Library scan complete!');
+                        setTimeout(() => {{
+                            window.location.reload();
+                        }}, 500);
                     }}
                 }}
                 
@@ -1053,9 +1056,12 @@ pub fn generate_html(
         }}
         
         // Start polling when page loads
-        document.addEventListener('DOMContentLoaded', () => {{
-            checkScanStatus(); // Check immediately
-            scanStatusInterval = setInterval(checkScanStatus, 2000); // Then every 2 seconds
+        document.addEventListener('DOMContentLoaded', async () => {{
+            await checkScanStatus(); // Check immediately
+            // Only start polling if we're currently scanning
+            if (lastScanStatus && lastScanStatus.is_scanning) {{
+                scanStatusInterval = setInterval(checkScanStatus, 2000);
+            }}
         }});
         
         // Toast notification function

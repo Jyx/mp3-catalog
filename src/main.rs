@@ -248,6 +248,9 @@ async fn main() -> Result<()> {
                 eta_seconds: None,
             });
 
+            // Clone scan_state for the progress callback
+            let scan_state_callback = Arc::clone(&scan_state);
+
             // Create progress callback
             let progress_callback: scanner::ProgressCallback =
                 Box::new(move |processed, total, phase| {
@@ -257,7 +260,7 @@ async fn main() -> Result<()> {
                         0
                     };
 
-                    scan_state.update_scan_status(ScanStatus {
+                    scan_state_callback.update_scan_status(ScanStatus {
                         is_scanning: true,
                         total_files: total,
                         processed_files: processed,
@@ -293,9 +296,26 @@ async fn main() -> Result<()> {
                     if let Err(e) = db.remove_missing_tracks(&result.all_found_paths) {
                         eprintln!("Warning: Failed to remove missing tracks: {}", e);
                     }
+
+                    // Mark scanning as complete
+                    scan_state.update_scan_status(ScanStatus {
+                        is_scanning: false,
+                        total_files: result.parsed_count,
+                        processed_files: result.parsed_count,
+                        current_phase: "Complete".to_string(),
+                        eta_seconds: None,
+                    });
                 }
                 Err(e) => {
                     eprintln!("Background scanning failed: {}", e);
+                    // Mark scanning as failed/complete
+                    scan_state.update_scan_status(ScanStatus {
+                        is_scanning: false,
+                        total_files: 0,
+                        processed_files: 0,
+                        current_phase: "Failed".to_string(),
+                        eta_seconds: None,
+                    });
                 }
             }
         });
