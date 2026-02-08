@@ -1,4 +1,3 @@
-use crate::cache::Cache;
 use crate::models::Track;
 use anyhow::{Context, Result};
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -21,7 +20,6 @@ fn is_audio_file(ext: &str) -> bool {
 pub fn scan_directory(
     dir: &Path,
     traverse: bool,
-    cache: &Option<Cache>,
     db_mtimes: &HashMap<PathBuf, u64>,
 ) -> Result<(Vec<Track>, Vec<PathBuf>, HashSet<PathBuf>)> {
     // First, collect all audio file paths
@@ -64,14 +62,11 @@ pub fn scan_directory(
         println!("  Found {} audio files", total_files);
     }
 
-    // Use cache to separate cached tracks from tracks that need parsing
-    let (cached_tracks, needs_parsing) = crate::cache::get_cached_tracks(cache, &audio_files);
-
     // Check mtimes against database - only parse files that are new or changed
     let mut unchanged_tracks = Vec::new();
     let mut changed_or_new_paths = Vec::new();
 
-    for path in needs_parsing {
+    for path in audio_files {
         if let Some(current_mtime) = get_file_mtime(&path) {
             if let Some(stored_mtime) = db_mtimes.get(&path) {
                 if current_mtime == *stored_mtime {
@@ -83,13 +78,6 @@ pub fn scan_directory(
         }
         // File is new or changed, needs parsing
         changed_or_new_paths.push(path);
-    }
-
-    // Report statistics
-    if let Some(ref _cache_data) = cache {
-        if !cached_tracks.is_empty() {
-            println!("  Using cache for {} tracks", cached_tracks.len());
-        }
     }
 
     if !unchanged_tracks.is_empty() {
@@ -107,7 +95,7 @@ pub fn scan_directory(
     }
 
     // Parse only the files that need it
-    let mut parsed_tracks = cached_tracks;
+    let mut parsed_tracks = Vec::new();
     let total_to_parse = changed_or_new_paths.len();
     let mut success_count = 0;
     let mut fail_count = 0;

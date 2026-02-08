@@ -1,4 +1,3 @@
-mod cache;
 mod db;
 mod html_generator;
 mod m3u_generator;
@@ -45,7 +44,7 @@ struct Cli {
     #[arg(short, long, default_value = "8080")]
     port: u16,
 
-    /// Force full re-parse, ignore cache
+    /// Force full re-parse, ignore database
     #[arg(long)]
     force_refresh: bool,
 
@@ -95,32 +94,13 @@ async fn main() -> Result<()> {
         database.clear_tracks()?;
     }
 
-    // Load cache unless force-refresh is set
-    let cache = if cli.force_refresh {
-        println!("Force refresh: ignoring cache");
-        None
-    } else {
-        match cache::load_cache(&output_dir) {
-            Ok(c) => {
-                if c.is_some() {
-                    println!("Loaded cache from previous run");
-                }
-                c
-            }
-            Err(e) => {
-                eprintln!("Warning: Failed to load cache: {}", e);
-                None
-            }
-        }
-    };
-
     // Get all track mtimes from database for comparison
     let db_mtimes = database.get_all_track_mtims()?;
 
     println!("Scanning for audio files in: {}", input_dir.display());
 
     let (parsed_tracks, changed_paths, all_found_paths) =
-        parser::scan_directory(&input_dir, cli.traverse, &cache, &db_mtimes)?;
+        parser::scan_directory(&input_dir, cli.traverse, &db_mtimes)?;
 
     // Remove tracks that no longer exist on disk
     if !cli.force_refresh {
@@ -224,13 +204,6 @@ async fn main() -> Result<()> {
         println!("Generating M3U playlist...");
         m3u_generator::generate_m3u(&all_tracks, &m3u_path, &input_dir)?;
         println!("M3U playlist saved to: {}", m3u_path.display());
-    }
-
-    // Save cache for next run
-    if let Err(e) = cache::save_cache(&output_dir, &all_tracks) {
-        eprintln!("Warning: Failed to save cache: {}", e);
-    } else {
-        println!("Saved cache for faster future runs");
     }
 
     if cli.serve {
