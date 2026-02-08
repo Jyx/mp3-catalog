@@ -1024,6 +1024,16 @@ pub fn generate_html(
                 }}
             }}
             playTrackFromPlaylist(track) {{
+                // Validate track data before playing
+                if (!track || !track.url) {{
+                    console.error('Invalid track data:', track);
+                    // Skip to next track if available
+                    const next = playlistManager.getNext();
+                    if (next && next.url) {{
+                        this.playTrackFromPlaylist(next);
+                    }}
+                    return;
+                }}
                 this.audio.src = track.url;
                 this.currentTrack = track.url;
                 document.getElementById('playerTrack').textContent = track.title;
@@ -1084,6 +1094,11 @@ pub fn generate_html(
             }}
 
             add(trackData) {{
+                // Validate track data has a URL
+                if (!trackData || !trackData.url) {{
+                    console.warn('Cannot add track without URL:', trackData);
+                    return;
+                }}
                 if (this.tracks.find(t => t.url === trackData.url)) {{
                     return;
                 }}
