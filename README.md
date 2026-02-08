@@ -1,61 +1,108 @@
 # MP3 Catalog
 
-A Rust CLI tool that scans MP3 files in a directory and generates a beautiful, dark-themed HTML catalog with card-based layout. Also exports M3U playlists.
+A Rust CLI tool that scans audio files (MP3, OGG, FLAC, etc.) and generates a HTML catalog with search, filtering, and playback capabilities. The tool allows for streaming directly from a web browser.
 
 ## Features
 
-- **Card-based layout**: Beautiful responsive grid displaying album artwork and track information
-- **Dark theme**: Modern dark gradient design with purple/blue accents
-- **Interactive filtering**: Search tracks, filter by artist and genre
-- **M3U playlist export**: Standard playlist format for media players
-- **Cover art support**: Displays embedded album artwork
-- **Statistics**: Shows total tracks, duration, artists, and albums
+- Responsive card-based layout
+- Real-time search and filtering by artist, genre
+- HTTP server for streaming playback
+- M3U playlist export
+- User configuration
+- Parallel scanning for performance
+- Incremental updates (only changed files re-parsed)
 
 ## Installation
 
 ```bash
-# Clone or copy the project
+# Build from source
 cd mp3-catalog
-
-# Build in release mode
 cargo build --release
 
-# The binary will be at target/release/mp3-catalog
+# Or use this that will make some extra sanity checks
+make all
 ```
+
+The binary will be installed to `$HOME/bin/mp3-catalog`.
 
 ## Usage
 
 ```bash
-# Scan current directory and generate catalog in ./mp3-catalog
-./mp3-catalog
+# Scan current directory and generate catalog
+mp3-catalog
 
-# Specify input and output directories
-./mp3-catalog --input /path/to/music --output /path/to/output
+# Specify input/output directories
+mp3-catalog -i /path/to/music -o /path/to/output
 
-# Extract and embed cover art
-./mp3-catalog --extract-covers
+# Start web server on port 8080
+mp3-catalog -s -p 8080
 
-# Skip M3U playlist generation
-./mp3-catalog --no-m3u
+# Full scan with all options
+# -i is the source where the music is located
+# -o is where the database etc is stored after scanning. If nothing is
+#    provided, then it will be stored at $HOME/.config/mp3-catalog/
+# -t mean traverse, i.e., search for new or updated content
+mp3-catalog -i ~/Music -o ~/catalog -t -s
+```
+
+## CLI Options
+
+| Option | Short | Description |
+|--------|-------|-------------|
+| `--input <PATH>` | `-i` | Source directory containing audio files (default: current directory) |
+| `--output <PATH>` | `-o` | Output directory for generated files (default: ~/.config/mp3-catalog/) |
+| `--generate-m3u` | | Generate M3U playlist file |
+| `--extract-covers` | | Extract embedded cover art to covers/ directory |
+| `--traverse` | `-t` | Scan subdirectories recursively |
+| `--serve` | `-s` | Start HTTP server after generating catalog |
+| `--port <PORT>` | `-p` | Server port (default: 8080) |
+| `--force-refresh` | | Force full re-parse, ignore database cache |
+| `--serve-only` | | Skip parsing, serve existing catalog (fastest restart) |
+| `--threads <N>` | `-j` | Number of parallel scanning threads (default: number of CPUs) |
+| `--background-scan` | | Scan in background while server runs |
+| `--help` | `-h` | Print help |
+| `--version` | `-V` | Print version |
+
+## Configuration
+
+Settings are persisted to `~/.config/mp3-catalog/config.toml`. CLI flags override saved configuration.
+
+Example config:
+
+```toml
+input = "/home/user/Music"
+output = "/home/user/catalog"
+traverse = true
+serve = true
+port = 8080
+extract_covers = true
+generate_m3u = true
 ```
 
 ## Output
 
-The tool generates:
-- `index.html` - Beautiful HTML catalog with search and filters
-- `playlist.m3u` - M3U playlist file (unless `--no-m3u` is used)
-- `covers/` - Directory with extracted cover art (if `--extract-covers` is used)
+The tool generates in the output directory:
 
-## Metadata Extracted
+- `index.html` - HTML catalog with search and filters
+- `playlist.m3u` - M3U playlist (if --generate-m3u used)
+- `tracks.db` - SQLite database with track metadata
 
-- Title
-- Artist
-- Album
-- Year
-- Genre
-- Duration
-- Track number
-- Cover art
+## Supported Formats
+
+- MP3
+- OGG/Vorbis
+- FLAC
+- M4A (AAC)
+- WAV (metadata only)
+
+## Web Server
+
+When started with `--serve`, the HTTP server provides:
+
+- Browse and search tracks via web interface
+- Stream audio directly in browser
+- REST API for track listing and playback
+- Real-time scanning status (with --background-scan)
 
 ## License
 

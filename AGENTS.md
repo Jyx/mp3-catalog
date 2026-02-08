@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A Rust CLI tool that generates HTML catalogs and M3U playlists from MP3 files. Features an Axum-based web server for playback.
+A Rust CLI tool that generates HTML catalogs and M3U playlists from MP3, ogg and similar files. Features an web server for playback from a web-browser.
 
 ## Build Commands
 
@@ -94,14 +94,32 @@ pub fn parse_mp3(path: &Path) -> Result<Track> {
 - Provide sensible defaults
 - Use kebab-case for long args (`--extract-covers`)
 - Use short single-letter flags where appropriate (`-p`, `-s`)
+- Configuration persists to `~/.config/mp3-catalog/config.toml`
+- CLI flags override saved configuration values
+
+### CLI Parameters (clap)
+
+Implemented flags:
+- `-i, --input <PATH>` - Source directory
+- `-o, --output <PATH>` - Output directory
+- `--generate-m3u` - Generate playlist
+- `--extract-covers` - Extract album artwork
+- `-t, --traverse` - Recursive subdirectory scanning
+- `-s, --serve` - Start HTTP server
+- `-p, --port <PORT>` - Server port (default: 8080)
+- `--force-refresh` - Force re-parse, ignore cache
+- `--serve-only` - Skip parsing, serve existing
+- `-j, --threads <N>` - Parallel threads
+- `--background-scan` - Scan while serving
 
 ## Architecture
 
 - `main.rs` - CLI parsing and orchestration
-- `parser.rs` - MP3 metadata extraction
+- `config.rs` - Persistent configuration management
+- `parser.rs` - Audio metadata extraction
 - `models.rs` - Core data structures
 - `db.rs` - SQLite database operations
-- `cache.rs` - File-based caching
+- `scanner.rs` - Parallel file scanning
 - `server.rs` - Axum HTTP server
 - `html_generator.rs` - Static HTML generation
 - `m3u_generator.rs` - Playlist generation
