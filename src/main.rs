@@ -203,6 +203,12 @@ async fn main() -> Result<()> {
         println!("The catalog will populate as files are scanned.");
         println!();
 
+        // Generate initial HTML file (empty tracks - will be populated via API)
+        let covers_dir = output_dir.join("covers");
+        println!("Generating initial HTML catalog...");
+        html_generator::generate_html(&[], &html_path, &covers_dir, &input_dir)?;
+        println!("HTML catalog saved to: {}", html_path.display());
+
         // Create shared state
         let app_state = Arc::new(AppState::new(output_dir.clone(), input_dir.clone()));
         let scan_state = Arc::clone(&app_state);

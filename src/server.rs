@@ -322,9 +322,8 @@ pub async fn start_server(
     println!();
 
     // Use provided shared state or create new one
-    let state = shared_state.unwrap_or_else(|| {
-        Arc::new(AppState::new(catalog_dir.clone(), music_dir.clone()))
-    });
+    let state = shared_state
+        .unwrap_or_else(|| Arc::new(AppState::new(catalog_dir.clone(), music_dir.clone())));
 
     let cors = CorsLayer::permissive();
 

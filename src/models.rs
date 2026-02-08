@@ -24,20 +24,6 @@ impl Default for ScanStatus {
     }
 }
 
-impl ScanStatus {
-    pub fn progress_percentage(&self) -> f64 {
-        if self.total_files == 0 {
-            0.0
-        } else {
-            (self.processed_files as f64 / self.total_files as f64) * 100.0
-        }
-    }
-
-    pub fn remaining_files(&self) -> usize {
-        self.total_files.saturating_sub(self.processed_files)
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Track {
     pub path: PathBuf,
