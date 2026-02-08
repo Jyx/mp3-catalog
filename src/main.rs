@@ -24,9 +24,9 @@ struct Cli {
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// Skip M3U playlist generation
+    /// Generate M3U playlist (default: false)
     #[arg(long)]
-    no_m3u: bool,
+    generate_m3u: bool,
 
     /// Extract and embed cover art
     #[arg(long)]
@@ -199,7 +199,7 @@ async fn main() -> Result<()> {
     html_generator::generate_html(&all_tracks, &html_path, &covers_dir, &input_dir)?;
     println!("HTML catalog saved to: {}", html_path.display());
 
-    if !cli.no_m3u {
+    if cli.generate_m3u {
         let m3u_path = output_dir.join("playlist.m3u");
         println!("Generating M3U playlist...");
         m3u_generator::generate_m3u(&all_tracks, &m3u_path, &input_dir)?;
