@@ -1,3 +1,4 @@
+mod config;
 mod db;
 mod html_generator;
 mod m3u_generator;
@@ -5,6 +6,7 @@ mod models;
 mod parser;
 mod server;
 
+use crate::config::Config;
 use crate::db::Database;
 use anyhow::Result;
 use clap::Parser;
@@ -17,14 +19,14 @@ use std::path::PathBuf;
 #[command(version)]
 struct Cli {
     /// Source directory containing audio files (MP3, OGG, etc.)
-    #[arg(short, long, default_value = ".")]
-    input: PathBuf,
+    #[arg(short, long)]
+    input: Option<PathBuf>,
 
-    /// Output directory for generated files (default: platform config dir)
+    /// Output directory for generated files
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// Generate M3U playlist (default: false)
+    /// Generate M3U playlist
     #[arg(long)]
     generate_m3u: bool,
 
@@ -41,8 +43,8 @@ struct Cli {
     serve: bool,
 
     /// Port for HTTP server
-    #[arg(short, long, default_value = "8080")]
-    port: u16,
+    #[arg(short, long)]
+    port: Option<u16>,
 
     /// Force full re-parse, ignore database
     #[arg(long)]
@@ -61,10 +63,73 @@ fn get_default_output_dir() -> PathBuf {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Load saved config first
+    let mut config = Config::load()?;
+
+    // Parse CLI arguments
     let cli = Cli::parse();
 
-    let input_dir = std::fs::canonicalize(&cli.input)?;
-    let output_dir = cli.output.unwrap_or_else(get_default_output_dir);
+    // Merge CLI args with config (CLI takes precedence)
+    let input_dir = match cli.input {
+        Some(path) => {
+            let canonical = std::fs::canonicalize(&path)?;
+            config.input = Some(canonical.clone());
+            canonical
+        }
+        None => match config.input.clone() {
+            Some(path) => path,
+            None => std::fs::canonicalize(".")?,
+        },
+    };
+
+    let output_dir = match cli.output {
+        Some(path) => {
+            let canonical = std::fs::canonicalize(&path)?;
+            config.output = Some(canonical.clone());
+            canonical
+        }
+        None => match config.output.clone() {
+            Some(path) => path,
+            None => get_default_output_dir(),
+        },
+    };
+
+    // For boolean flags, CLI presence overrides config, otherwise use config value
+    let traverse = if cli.traverse {
+        config.traverse = true;
+        true
+    } else {
+        config.traverse
+    };
+
+    let serve = if cli.serve {
+        config.serve = true;
+        true
+    } else {
+        config.serve
+    };
+
+    let extract_covers = if cli.extract_covers {
+        config.extract_covers = true;
+        true
+    } else {
+        config.extract_covers
+    };
+
+    let generate_m3u = if cli.generate_m3u {
+        config.generate_m3u = true;
+        true
+    } else {
+        config.generate_m3u
+    };
+
+    let port = if let Some(p) = cli.port {
+        config.port = p;
+        p
+    } else {
+        config.port
+    };
+
     let html_path = output_dir.join("index.html");
     let db_path = Database::get_db_path(&output_dir);
 
@@ -78,7 +143,7 @@ async fn main() -> Result<()> {
 
         println!("Serve-only mode: Skipping parsing, using existing database");
         println!("Starting server...");
-        server::start_server(output_dir.clone(), input_dir.clone(), cli.port).await?;
+        server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
         return Ok(());
     }
 
@@ -100,7 +165,7 @@ async fn main() -> Result<()> {
     println!("Scanning for audio files in: {}", input_dir.display());
 
     let (parsed_tracks, changed_paths, all_found_paths) =
-        parser::scan_directory(&input_dir, cli.traverse, &db_mtimes)?;
+        parser::scan_directory(&input_dir, traverse, &db_mtimes)?;
 
     // Remove tracks that no longer exist on disk
     if !cli.force_refresh {
@@ -182,7 +247,7 @@ async fn main() -> Result<()> {
     }
 
     let covers_dir = output_dir.join("covers");
-    if cli.extract_covers {
+    if extract_covers {
         std::fs::create_dir_all(&covers_dir)?;
         println!("Extracting cover art...");
         for track in &all_tracks {
@@ -199,16 +264,16 @@ async fn main() -> Result<()> {
     html_generator::generate_html(&all_tracks, &html_path, &covers_dir, &input_dir)?;
     println!("HTML catalog saved to: {}", html_path.display());
 
-    if cli.generate_m3u {
+    if generate_m3u {
         let m3u_path = output_dir.join("playlist.m3u");
         println!("Generating M3U playlist...");
         m3u_generator::generate_m3u(&all_tracks, &m3u_path, &input_dir)?;
         println!("M3U playlist saved to: {}", m3u_path.display());
     }
 
-    if cli.serve {
+    if serve {
         println!("\nStarting server...");
-        server::start_server(output_dir.clone(), input_dir.clone(), cli.port).await?;
+        server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
     } else {
         println!(
             "\nDone! Open {} in your browser to view the catalog.",
@@ -216,6 +281,9 @@ async fn main() -> Result<()> {
         );
         println!("Tip: Use --serve flag to start a web server for playback.");
     }
+
+    // Save updated config for next run
+    config.save()?;
 
     Ok(())
 }
