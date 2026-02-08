@@ -271,6 +271,9 @@ async fn main() -> Result<()> {
         println!("M3U playlist saved to: {}", m3u_path.display());
     }
 
+    // Save updated config before starting server (server runs indefinitely)
+    config.save()?;
+
     if serve {
         println!("\nStarting server...");
         server::start_server(output_dir.clone(), input_dir.clone(), port).await?;
@@ -281,9 +284,6 @@ async fn main() -> Result<()> {
         );
         println!("Tip: Use --serve flag to start a web server for playback.");
     }
-
-    // Save updated config for next run
-    config.save()?;
 
     Ok(())
 }
