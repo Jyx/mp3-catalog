@@ -77,7 +77,11 @@ async fn main() -> Result<()> {
             canonical
         }
         None => match config.input.clone() {
-            Some(path) => path,
+            Some(path) => {
+                let canonical = std::fs::canonicalize(&path)?;
+                config.input = Some(canonical.clone());
+                canonical
+            }
             None => std::fs::canonicalize(".")?,
         },
     };
