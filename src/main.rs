@@ -134,6 +134,9 @@ async fn main() -> Result<()> {
         config.port
     };
 
+    // Save config early, before any heavy lifting
+    config.save()?;
+
     let html_path = output_dir.join("index.html");
     let db_path = Database::get_db_path(&output_dir);
 
@@ -274,9 +277,6 @@ async fn main() -> Result<()> {
         m3u_generator::generate_m3u(&all_tracks, &m3u_path, &input_dir)?;
         println!("M3U playlist saved to: {}", m3u_path.display());
     }
-
-    // Save updated config before starting server (server runs indefinitely)
-    config.save()?;
 
     if serve {
         println!("\nStarting server...");
