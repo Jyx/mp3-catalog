@@ -499,6 +499,10 @@ pub fn generate_html(
         }}
         .album-track-item:hover {{ background: rgba(102, 126, 234, 0.2); }}
         .album-track-item.playing {{ background: rgba(102, 126, 234, 0.3); }}
+        .album-track-item {{
+            position: relative;
+            transition: all 0.3s ease;
+        }}
         .album-track-number {{
             width: 32px;
             text-align: center;
@@ -524,6 +528,40 @@ pub fn generate_html(
         .album-track-duration {{
             color: #666;
             font-size: 0.875rem;
+        }}
+        .album-track-actions {{
+            display: flex;
+            gap: 0.5rem;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            margin-left: 0.5rem;
+        }}
+        .album-track-item:hover .album-track-actions {{
+            opacity: 1;
+        }}
+        .album-play-btn, .album-add-btn {{
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }}
+        .album-play-btn {{
+            background: rgba(102, 126, 234, 0.9);
+        }}
+        .album-play-btn:hover {{
+            background: #667eea;
+            transform: scale(1.1);
+        }}
+        .album-add-btn {{
+            background: rgba(0, 0, 0, 0.8);
+        }}
+        .album-add-btn:hover {{
+            background: #667eea;
         }}
         .album-loading {{
             text-align: center;
@@ -1523,6 +1561,7 @@ pub fn generate_html(
                          data-url="${{track.audio_url}}"
                          data-title="${{track.title}}"
                          data-artist="${{track.artist}}"
+                         data-album="${{track.album}}"
                          onclick="albumManager.playTrack('${{track.audio_url}}', '${{track.title}}', '${{track.artist}}', this)">
                         <span class="album-track-number">${{track.track_number || (index + 1)}}</span>
                         <div class="album-track-info">
@@ -1530,6 +1569,22 @@ pub fn generate_html(
                             <div class="album-track-artist">${{track.artist}}</div>
                         </div>
                         <span class="album-track-duration">${{track.duration}}</span>
+                        <div class="album-track-actions">
+                            <button class="album-play-btn" 
+                                    onclick="event.stopPropagation(); albumManager.playTrackFromButton('${{track.audio_url}}', '${{track.title}}', '${{track.artist}}', this.closest('.album-track-item'))"
+                                    title="Play track">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="white">
+                                    <path d="M8 5v14l11-7z"/>
+                                </svg>
+                            </button>
+                            <button class="album-add-btn" 
+                                    onclick="event.stopPropagation(); albumManager.addTrackToPlaylist('${{track.audio_url}}', '${{track.title}}', '${{track.artist}}', '${{track.album}}')"
+                                    title="Add to playlist">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="white">
+                                    <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 `).join('');
             }}
@@ -1539,10 +1594,33 @@ pub fn generate_html(
                 document.querySelectorAll('.album-track-item').forEach(item => {{
                     item.classList.remove('playing');
                 }});
-                element.classList.add('playing');
+                if (element) element.classList.add('playing');
                 
                 // Play the track
                 player.playTrack(url, title, artist, null);
+            }}
+
+            playTrackFromButton(url, title, artist, element) {{
+                this.playTrack(url, title, artist, element);
+            }}
+
+            addTrackToPlaylist(url, title, artist, album) {{
+                const trackData = {{
+                    url: url,
+                    title: title,
+                    artist: artist,
+                    album: album
+                }};
+                
+                // Check if track already exists
+                const exists = playlistManager.tracks.find(t => t.url === url);
+                if (exists) {{
+                    showToast('Song already in playlist');
+                    return;
+                }}
+                
+                playlistManager.add(trackData);
+                showToast(`"${{title}}" added to playlist`);
             }}
 
             close(event) {{
