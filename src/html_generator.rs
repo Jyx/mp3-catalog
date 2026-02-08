@@ -423,6 +423,118 @@ pub fn generate_html(
             justify-content: center;
             font-size: 0.75rem;
         }}
+        /* Album Overlay Modal */
+        .track-album {{
+            cursor: pointer;
+            transition: color 0.2s ease;
+        }}
+        .track-album:hover {{
+            color: #667eea;
+        }}
+        .album-overlay {{
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }}
+        .album-overlay.open {{ display: flex; }}
+        .album-modal {{
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border-radius: 16px;
+            border: 1px solid #2a2a4a;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+            max-width: 800px;
+            width: 90%;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }}
+        .album-header {{
+            padding: 2rem;
+            border-bottom: 1px solid #2a2a4a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }}
+        .album-title {{
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #fff;
+        }}
+        .album-artist {{
+            font-size: 1rem;
+            color: #667eea;
+            margin-top: 0.25rem;
+        }}
+        .album-close {{
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 2rem;
+            cursor: pointer;
+            padding: 0.5rem;
+            line-height: 1;
+            transition: color 0.2s ease;
+        }}
+        .album-close:hover {{ color: #fff; }}
+        .album-tracks {{
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+        }}
+        .album-track-item {{
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s ease;
+            margin-bottom: 0.5rem;
+        }}
+        .album-track-item:hover {{ background: rgba(102, 126, 234, 0.2); }}
+        .album-track-item.playing {{ background: rgba(102, 126, 234, 0.3); }}
+        .album-track-number {{
+            width: 32px;
+            text-align: center;
+            color: #666;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }}
+        .album-track-info {{ flex: 1; min-width: 0; }}
+        .album-track-title {{
+            font-weight: 500;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }}
+        .album-track-artist {{
+            font-size: 0.875rem;
+            color: #888;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }}
+        .album-track-duration {{
+            color: #666;
+            font-size: 0.875rem;
+        }}
+        .album-loading {{
+            text-align: center;
+            padding: 3rem;
+            color: #666;
+        }}
+        .album-empty {{
+            text-align: center;
+            padding: 3rem;
+            color: #666;
+        }}
         /* Searchable Dropdown */
         .searchable-select {{
             position: relative;
@@ -786,6 +898,22 @@ pub fn generate_html(
         </div>
     </div>
 
+    <!-- Album Overlay Modal -->
+    <div class="album-overlay" id="albumOverlay" onclick="albumManager.close(event)">
+        <div class="album-modal" onclick="event.stopPropagation()">
+            <div class="album-header">
+                <div>
+                    <div class="album-title" id="albumTitle">Album</div>
+                    <div class="album-artist" id="albumArtist">Artist</div>
+                </div>
+                <button class="album-close" onclick="albumManager.close()">&times;</button>
+            </div>
+            <div class="album-tracks" id="albumTracks">
+                <div class="album-loading">Loading album tracks...</div>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Toast notification function
         function showToast(message) {{
@@ -890,7 +1018,7 @@ pub fn generate_html(
                     <div class="track-info">
                         <div class="track-title">${{track.title}}</div>
                         <div class="track-artist">${{track.artist}}</div>
-                        <div class="track-album">${{track.album}}</div>
+                        <div class="track-album" onclick="albumManager.showAlbum('${{track.album}}', '${{track.artist}}')" title="Click to view album">${{track.album}}</div>
                         <div class="track-meta">
                             ${{track.year ? `<span>${{track.year}}</span>` : ''}}
                             ${{track.genre ? `<span>${{track.genre}}</span>` : ''}}
@@ -1334,6 +1462,101 @@ pub fn generate_html(
         }}
 
         const playlistManager = new PlaylistManager();
+
+        // Album Manager
+        class AlbumManager {{
+            constructor() {{
+                this.isOpen = false;
+                this.currentAlbum = '';
+                this.currentArtist = '';
+            }}
+
+            async showAlbum(album, artist) {{
+                this.currentAlbum = album;
+                this.currentArtist = artist;
+                this.isOpen = true;
+                
+                // Update modal header
+                document.getElementById('albumTitle').textContent = album;
+                document.getElementById('albumArtist').textContent = artist;
+                
+                // Show loading state
+                document.getElementById('albumTracks').innerHTML = '<div class="album-loading">Loading album tracks...</div>';
+                
+                // Show overlay
+                document.getElementById('albumOverlay').classList.add('open');
+                
+                try {{
+                    // Fetch album tracks
+                    const params = new URLSearchParams({{
+                        album: album,
+                        limit: '100' // Get all tracks from the album
+                    }});
+                    
+                    const response = await fetch(`/api/search?${{params}}`);
+                    const data = await response.json();
+                    
+                    this.renderAlbumTracks(data.tracks);
+                }} catch (error) {{
+                    console.error('Failed to load album tracks:', error);
+                    document.getElementById('albumTracks').innerHTML = '<div class="album-empty">Failed to load album tracks</div>';
+                }}
+            }}
+
+            renderAlbumTracks(tracks) {{
+                const container = document.getElementById('albumTracks');
+                
+                if (tracks.length === 0) {{
+                    container.innerHTML = '<div class="album-empty">No tracks found in this album</div>';
+                    return;
+                }}
+
+                // Sort tracks by track number if available
+                const sortedTracks = tracks.sort((a, b) => {{
+                    const numA = parseInt(a.track_number) || 0;
+                    const numB = parseInt(b.track_number) || 0;
+                    return numA - numB;
+                }});
+
+                container.innerHTML = sortedTracks.map((track, index) => `
+                    <div class="album-track-item" 
+                         data-url="${{track.audio_url}}"
+                         data-title="${{track.title}}"
+                         data-artist="${{track.artist}}"
+                         onclick="albumManager.playTrack('${{track.audio_url}}', '${{track.title}}', '${{track.artist}}', this)">
+                        <span class="album-track-number">${{track.track_number || (index + 1)}}</span>
+                        <div class="album-track-info">
+                            <div class="album-track-title">${{track.title}}</div>
+                            <div class="album-track-artist">${{track.artist}}</div>
+                        </div>
+                        <span class="album-track-duration">${{track.duration}}</span>
+                    </div>
+                `).join('');
+            }}
+
+            playTrack(url, title, artist, element) {{
+                // Update playing state for album tracks
+                document.querySelectorAll('.album-track-item').forEach(item => {{
+                    item.classList.remove('playing');
+                }});
+                element.classList.add('playing');
+                
+                // Play the track
+                player.playTrack(url, title, artist, null);
+            }}
+
+            close(event) {{
+                // Only close if clicking the overlay or close button
+                if (event && event.target !== event.currentTarget && !event.target.classList.contains('album-close')) {{
+                    return;
+                }}
+                
+                this.isOpen = false;
+                document.getElementById('albumOverlay').classList.remove('open');
+            }}
+        }}
+
+        const albumManager = new AlbumManager();
 
         // Searchable Select Component
         class SearchableSelect {{
