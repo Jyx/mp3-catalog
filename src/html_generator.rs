@@ -1048,6 +1048,8 @@ pub fn generate_html(
                 this.audio.play();
                 this.isPlaying = true;
                 this.updatePlayButton();
+                // Update playlist selection to show current track
+                playlistManager.updateActiveItem();
             }}
 
             togglePlay() {{
@@ -1094,6 +1096,8 @@ pub fn generate_html(
                 this.audio.play();
                 this.isPlaying = true;
                 this.updatePlayButton();
+                // Update playlist selection to show current track
+                playlistManager.updateActiveItem();
             }}
 
             seek(event) {{
@@ -1267,6 +1271,10 @@ pub fn generate_html(
             }}
 
             updateActiveItem() {{
+                // Find current track in playlist and update selection
+                if (player.currentTrack) {{
+                    this.currentIndex = this.tracks.findIndex(t => t.url === player.currentTrack);
+                }}
                 document.querySelectorAll('.playlist-item').forEach((item, index) => {{
                     item.classList.toggle('active', index === this.currentIndex);
                 }});
