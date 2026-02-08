@@ -77,9 +77,9 @@ pub fn generate_html(
             gap: 1rem;
             align-items: center;
         }}
-        .search-box {{ flex: 0 0 50%; min-width: auto; }}
-        #artistFilterContainer {{ flex: 0 0 25%; }}
-        #genreFilterContainer {{ flex: 0 0 25%; }}
+        .search-box {{ flex: 2; min-width: 250px; }}
+        #artistFilterContainer {{ flex: 1; min-width: 150px; }}
+        #genreFilterContainer {{ flex: 1; min-width: 150px; margin-right: 1rem; }}
         .search-box input {{
             width: 100%;
             padding: 0.75rem 1rem;
