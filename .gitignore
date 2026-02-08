@@ -17,6 +17,9 @@ Thumbs.db
 *.html
 *.m3u
 
+# But keep template files
+!templates/*.html
+
 # Cache files
 .mp3-catalog-cache.json
 
