@@ -256,7 +256,7 @@ fn get_local_ips() -> Vec<String> {
 
 pub async fn start_server(catalog_dir: PathBuf, music_dir: PathBuf, port: u16) -> Result<()> {
     println!("╔══════════════════════════════════════════════════════════╗");
-    println!("║              MP3 Catalog Server Started                  ║");
+    println!("║             Music Catalog Server Started                 ║");
     println!("╚══════════════════════════════════════════════════════════╝");
     println!();
 

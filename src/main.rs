@@ -14,10 +14,10 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "mp3-catalog")]
-#[command(about = "Generate a beautiful HTML catalog of your MP3 files")]
+#[command(about = "Generate a beautiful HTML catalog of your music files")]
 #[command(version)]
 struct Cli {
-    /// Source directory containing MP3 files
+    /// Source directory containing audio files (MP3, OGG, etc.)
     #[arg(short, long, default_value = ".")]
     input: PathBuf,
 
@@ -111,7 +111,7 @@ async fn main() -> Result<()> {
     // Get all track mtimes from database for comparison
     let db_mtimes = database.get_all_track_mtims()?;
 
-    println!("Scanning for MP3 files in: {}", input_dir.display());
+    println!("Scanning for audio files in: {}", input_dir.display());
 
     let (parsed_tracks, changed_paths, all_found_paths) =
         parser::scan_directory(&input_dir, cli.traverse, &cache, &db_mtimes)?;
@@ -173,7 +173,7 @@ async fn main() -> Result<()> {
     };
 
     if all_tracks.is_empty() {
-        println!("No MP3 files found in the specified directory.");
+        println!("No audio files found in the specified directory.");
         return Ok(());
     }
 

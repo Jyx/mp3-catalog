@@ -8,7 +8,7 @@ pub fn generate_m3u(tracks: &[Track], output_path: &Path, base_path: &Path) -> R
     let mut file = File::create(output_path)?;
 
     writeln!(file, "#EXTM3U")?;
-    writeln!(file, "#PLAYLIST:MP3 Catalog")?;
+    writeln!(file, "#PLAYLIST:Music Catalog")?;
 
     for track in tracks {
         let duration = track.duration.map(|d| d.as_secs()).unwrap_or(0);

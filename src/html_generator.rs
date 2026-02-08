@@ -26,7 +26,7 @@ pub fn generate_html(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MP3 Catalog</title>
+    <title>Music Catalog</title>
     <style>
         * {{ margin: 0; padding: 0; box-sizing: border-box; }}
         body {{
@@ -811,7 +811,7 @@ pub fn generate_html(
 </head>
 <body>
     <header class="header">
-        <h1>MP3 Catalog</h1>
+        <h1>Music Catalog</h1>
         <div class="stats">
             <div class="stat">
                 <span class="stat-value" id="stat-tracks">-</span>

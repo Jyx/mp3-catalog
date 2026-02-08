@@ -11,14 +11,21 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use walkdir::WalkDir;
 
+fn is_audio_file(ext: &str) -> bool {
+    matches!(
+        ext.to_lowercase().as_str(),
+        "mp3" | "ogg" | "oga" | "opus" | "flac" | "m4a" | "mp4" | "wav" | "wma" | "aac"
+    )
+}
+
 pub fn scan_directory(
     dir: &Path,
     traverse: bool,
     cache: &Option<Cache>,
     db_mtimes: &HashMap<PathBuf, u64>,
 ) -> Result<(Vec<Track>, Vec<PathBuf>, HashSet<PathBuf>)> {
-    // First, collect all MP3 file paths
-    let mut mp3_files = Vec::new();
+    // First, collect all audio file paths
+    let mut audio_files = Vec::new();
 
     if traverse {
         for entry in WalkDir::new(dir)
@@ -29,8 +36,8 @@ pub fn scan_directory(
         {
             let path = entry.path();
             if let Some(ext) = path.extension() {
-                if ext.to_string_lossy().to_lowercase() == "mp3" {
-                    mp3_files.push(path.to_path_buf());
+                if is_audio_file(&ext.to_string_lossy()) {
+                    audio_files.push(path.to_path_buf());
                 }
             }
         }
@@ -41,8 +48,8 @@ pub fn scan_directory(
 
             if path.is_file() {
                 if let Some(ext) = path.extension() {
-                    if ext.to_string_lossy().to_lowercase() == "mp3" {
-                        mp3_files.push(path);
+                    if is_audio_file(&ext.to_string_lossy()) {
+                        audio_files.push(path);
                     }
                 }
             }
@@ -50,15 +57,15 @@ pub fn scan_directory(
     }
 
     // Create a set of all found paths for tracking deleted files
-    let all_found_paths: HashSet<PathBuf> = mp3_files.iter().cloned().collect();
+    let all_found_paths: HashSet<PathBuf> = audio_files.iter().cloned().collect();
 
-    let total_files = mp3_files.len();
+    let total_files = audio_files.len();
     if total_files > 0 {
-        println!("  Found {} MP3 files", total_files);
+        println!("  Found {} audio files", total_files);
     }
 
     // Use cache to separate cached tracks from tracks that need parsing
-    let (cached_tracks, needs_parsing) = crate::cache::get_cached_tracks(cache, &mp3_files);
+    let (cached_tracks, needs_parsing) = crate::cache::get_cached_tracks(cache, &audio_files);
 
     // Check mtimes against database - only parse files that are new or changed
     let mut unchanged_tracks = Vec::new();
@@ -112,7 +119,7 @@ pub fn scan_directory(
             std::io::Write::flush(&mut std::io::stdout()).ok();
         }
 
-        match parse_mp3(path) {
+        match parse_audio_file(path) {
             Ok(track) => {
                 parsed_tracks.push(track);
                 success_count += 1;
@@ -200,7 +207,7 @@ fn remove_track_prefix(title: &str) -> String {
     title.to_string()
 }
 
-fn parse_mp3(path: &Path) -> Result<Track> {
+fn parse_audio_file(path: &Path) -> Result<Track> {
     let filename = path
         .file_stem()
         .unwrap_or_default()

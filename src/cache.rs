@@ -103,13 +103,13 @@ pub fn is_cache_valid(track_path: &Path, cached_mtime: u64) -> bool {
 /// Get valid cached tracks and return paths that need re-parsing
 pub fn get_cached_tracks(
     cache: &Option<Cache>,
-    mp3_files: &[PathBuf],
+    audio_files: &[PathBuf],
 ) -> (Vec<Track>, Vec<PathBuf>) {
     let mut cached_tracks = Vec::new();
     let mut needs_parsing = Vec::new();
 
     if let Some(ref cache_data) = cache {
-        for path in mp3_files {
+        for path in audio_files {
             if let Some(cached) = cache_data.tracks.get(path) {
                 if is_cache_valid(path, cached.mtime) {
                     cached_tracks.push(cached.track.clone());
@@ -119,7 +119,7 @@ pub fn get_cached_tracks(
             needs_parsing.push(path.clone());
         }
     } else {
-        needs_parsing = mp3_files.to_vec();
+        needs_parsing = audio_files.to_vec();
     }
 
     (cached_tracks, needs_parsing)
