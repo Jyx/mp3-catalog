@@ -161,6 +161,45 @@ fn get_file_mtime(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+/// Extract artist and title from filename when ID3 tags are missing.
+/// Handles common patterns like "Artist - Title.mp3" or "Artist - Album - 01 - Title.mp3"
+fn parse_filename_metadata(filename: &str) -> (Option<String>, Option<String>) {
+    let separators = [" - ", "_", " ~ "];
+
+    for sep in &separators {
+        let parts: Vec<&str> = filename.split(sep).collect();
+
+        if parts.len() >= 2 {
+            let artist = parts[0].trim().to_string();
+            let title = parts.last().unwrap().trim().to_string();
+
+            let title = remove_track_prefix(&title);
+
+            if !artist.is_empty() && !title.is_empty() {
+                return (Some(artist), Some(title));
+            }
+        }
+    }
+
+    (None, None)
+}
+
+/// Remove track number prefix from title (e.g., "01 - Title" -> "Title")
+fn remove_track_prefix(title: &str) -> String {
+    let prefixes = ["^\\d+\\s*[-.]\\s*", "^\\d+\\s*"];
+
+    for pattern in &prefixes {
+        if let Ok(re) = regex::Regex::new(pattern) {
+            let cleaned = re.replace(title, "").to_string();
+            if cleaned != title && !cleaned.trim().is_empty() {
+                return cleaned.trim().to_string();
+            }
+        }
+    }
+
+    title.to_string()
+}
+
 fn parse_mp3(path: &Path) -> Result<Track> {
     let filename = path
         .file_stem()
@@ -173,13 +212,30 @@ fn parse_mp3(path: &Path) -> Result<Track> {
         .read()
         .context("Failed to read file")?;
 
-    let tag = tagged_file.primary_tag();
     let properties = tagged_file.properties();
 
-    let title = tag.and_then(|t| t.title().map(|s| s.to_string()));
-    let artist = tag.and_then(|t| t.artist().map(|s| s.to_string()));
+    // Try to get metadata from any available tag (ID3v2, ID3v1, APE, etc.)
+    // First try primary_tag (usually ID3v2), then fall back to first available tag
+    let tag = tagged_file
+        .primary_tag()
+        .or_else(|| tagged_file.first_tag());
+
+    let mut title = tag.and_then(|t| t.title().map(|s| s.to_string()));
+    let mut artist = tag.and_then(|t| t.artist().map(|s| s.to_string()));
     let album = tag.and_then(|t| t.album().map(|s| s.to_string()));
     let genre = tag.and_then(|t| t.genre().map(|s| s.to_string()));
+
+    // Fallback: parse filename if artist or title is missing from ID3 tags
+    if artist.is_none() || title.is_none() {
+        let (parsed_artist, parsed_title) = parse_filename_metadata(&filename);
+
+        if artist.is_none() {
+            artist = parsed_artist;
+        }
+        if title.is_none() {
+            title = parsed_title;
+        }
+    }
 
     let year = tag.and_then(|t| {
         t.year().or_else(|| {

@@ -19,6 +19,7 @@ tower-http = { version = "0.5", features = ["fs", "cors"] }
 tower = "0.4"
 hyper = { version = "1", features = ["full"] }
 rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
+regex = "1"
 
 [[bin]]
 name = "mp3-catalog"

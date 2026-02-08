@@ -77,6 +77,9 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
+    // Create output directory before opening database
+    std::fs::create_dir_all(output_dir)?;
+
     // Initialize database early so we can use it for mtime comparison
     println!("Initializing database...");
     let database = Database::open(&db_path)?;
@@ -175,8 +178,6 @@ async fn main() -> Result<()> {
     }
 
     println!("Found {} tracks total", all_tracks.len());
-
-    std::fs::create_dir_all(output_dir)?;
 
     // Only upsert the tracks that were actually parsed (changed or new)
     if !changed_paths.is_empty() {
