@@ -286,6 +286,44 @@ impl Database {
         Ok(count)
     }
 
+    /// Insert or update a single track
+    pub fn upsert_track(&self, track: &Track) -> Result<()> {
+        let duration_secs = track.duration.map(|d| d.as_secs() as i64).unwrap_or(0);
+
+        self.conn.execute(
+            "INSERT INTO tracks 
+             (path, filename, title, artist, album, year, genre, duration_secs, has_cover, track_number, mtime)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(path) DO UPDATE SET
+             filename = excluded.filename,
+             title = excluded.title,
+             artist = excluded.artist,
+             album = excluded.album,
+             year = excluded.year,
+             genre = excluded.genre,
+             duration_secs = excluded.duration_secs,
+             has_cover = excluded.has_cover,
+             track_number = excluded.track_number,
+             mtime = excluded.mtime,
+             updated_at = CURRENT_TIMESTAMP",
+            params![
+                track.path.to_string_lossy(),
+                &track.filename,
+                track.title.as_deref(),
+                track.artist.as_deref(),
+                track.album.as_deref(),
+                track.year.map(|y| y as i64),
+                track.genre.as_deref(),
+                duration_secs,
+                track.has_cover,
+                track.track_number.map(|t| t as i64),
+                track.mtime.map(|m| m as i64),
+            ],
+        )?;
+
+        Ok(())
+    }
+
     /// Insert or update multiple tracks in a single transaction
     pub fn upsert_tracks_batch(&self, tracks: &[&Track]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;

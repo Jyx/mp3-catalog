@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 /// Configuration for parallel scanning
+#[derive(Clone)]
 pub struct ScanConfig {
     pub num_threads: usize,
     pub channel_capacity: usize,
@@ -286,4 +287,146 @@ fn is_audio_file(ext: &str) -> bool {
         ext.to_lowercase().as_str(),
         "mp3" | "ogg" | "oga" | "opus" | "flac" | "m4a" | "mp4" | "wav" | "wma" | "aac"
     )
+}
+
+/// Progress update callback type
+pub type ProgressCallback = Box<dyn Fn(usize, usize, &str) + Send + Sync>;
+
+/// Background scanner that updates database incrementally
+pub fn background_scan_with_progress(
+    dir: &Path,
+    traverse: bool,
+    db_mtimes: &HashMap<PathBuf, u64>,
+    config: ScanConfig,
+    db: &crate::db::Database,
+    progress_callback: Option<ProgressCallback>,
+) -> Result<ScanResult> {
+    let start = Instant::now();
+
+    // Phase 1: Collect all audio file paths in parallel
+    let audio_files = collect_audio_files(dir, traverse)?;
+    let total_files = audio_files.len();
+
+    if total_files == 0 {
+        return Ok(ScanResult {
+            tracks: Vec::new(),
+            changed_paths: Vec::new(),
+            all_found_paths: HashSet::new(),
+            duration: start.elapsed(),
+            parsed_count: 0,
+            skipped_count: 0,
+        });
+    }
+
+    // Phase 2: Filter unchanged files
+    let (work_items, unchanged_paths) = filter_unchanged_files(audio_files, db_mtimes);
+    let to_parse_count = work_items.len();
+    let skipped_count = unchanged_paths.len();
+
+    if to_parse_count == 0 {
+        let all_found_paths: HashSet<PathBuf> = unchanged_paths.iter().cloned().collect();
+        return Ok(ScanResult {
+            tracks: Vec::new(),
+            changed_paths: Vec::new(),
+            all_found_paths,
+            duration: start.elapsed(),
+            parsed_count: 0,
+            skipped_count,
+        });
+    }
+
+    // Create channels for work distribution
+    let (work_tx, work_rx) = bounded::<PathBuf>(config.channel_capacity);
+    let (result_tx, result_rx) = bounded::<Option<(Track, PathBuf)>>(config.channel_capacity);
+
+    // Counters for tracking
+    let parsed_count = Arc::new(AtomicUsize::new(0));
+    let processed_count = Arc::new(AtomicUsize::new(0));
+
+    // Phase 3: Spawn parser workers
+    let num_workers = config.num_threads.min(to_parse_count).max(1);
+    let mut worker_handles = Vec::with_capacity(num_workers);
+
+    for _worker_id in 0..num_workers {
+        let work_rx = work_rx.clone();
+        let result_tx = result_tx.clone();
+
+        let handle = thread::spawn(move || {
+            while let Ok(path) = work_rx.recv() {
+                match parse_audio_file(&path) {
+                    Ok(track) => {
+                        let _ = result_tx.send(Some((track, path)));
+                    }
+                    Err(_e) => {
+                        let _ = result_tx.send(None);
+                    }
+                }
+            }
+        });
+        worker_handles.push(handle);
+    }
+
+    // Drop original receivers so workers exit when done
+    drop(work_rx);
+    drop(result_tx);
+
+    // Phase 4: Feed work to workers
+    let work_feeder = thread::spawn(move || {
+        for path in work_items {
+            if work_tx.send(path).is_err() {
+                break;
+            }
+        }
+    });
+
+    // Phase 5: Collect results and write to DB incrementally
+    let mut parsed_tracks = Vec::with_capacity(to_parse_count);
+    let mut changed_paths = Vec::with_capacity(to_parse_count);
+
+    while let Ok(result) = result_rx.recv() {
+        if let Some((track, path)) = result {
+            // Insert into database immediately
+            if let Err(e) = db.upsert_track(&track) {
+                eprintln!("Warning: Failed to save track to DB: {}", e);
+            }
+
+            parsed_tracks.push(track);
+            changed_paths.push(path);
+
+            let processed = processed_count.fetch_add(1, Ordering::Relaxed) + 1;
+            parsed_count.fetch_add(1, Ordering::Relaxed);
+
+            // Call progress callback
+            if let Some(ref callback) = progress_callback {
+                callback(processed, to_parse_count, "Parsing");
+            }
+        } else {
+            // Failed parse
+            let processed = processed_count.fetch_add(1, Ordering::Relaxed) + 1;
+            if let Some(ref callback) = progress_callback {
+                callback(processed, to_parse_count, "Parsing");
+            }
+        }
+    }
+
+    // Wait for all workers to complete
+    work_feeder.join().ok();
+    for handle in worker_handles {
+        handle.join().ok();
+    }
+
+    // Combine all found paths
+    let all_found_paths: HashSet<PathBuf> = unchanged_paths
+        .into_iter()
+        .chain(changed_paths.iter().cloned())
+        .collect();
+
+    Ok(ScanResult {
+        tracks: parsed_tracks,
+        changed_paths,
+        all_found_paths,
+        duration: start.elapsed(),
+        parsed_count: parsed_count.load(Ordering::Relaxed),
+        skipped_count,
+    })
 }

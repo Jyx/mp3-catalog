@@ -36,6 +36,51 @@ pub fn generate_html(
             min-height: 100vh;
             padding-bottom: 120px;
         }}
+        /* Scanning Banner */
+        .scanning-banner {{
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(90deg, #ff6b6b, #4ecdc4, #45b7d1, #96c93d, #ff6b6b);
+            background-size: 400% 100%;
+            animation: gradient-shift 8s ease infinite;
+            padding: 12px 20px;
+            text-align: center;
+            z-index: 10000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            font-weight: 500;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }}
+        .scanning-banner.visible {{
+            display: flex;
+        }}
+        .scanning-banner .pulse {{
+            width: 10px;
+            height: 10px;
+            background: white;
+            border-radius: 50%;
+            animation: pulse 1.5s ease-in-out infinite;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }}
+        @keyframes gradient-shift {{
+            0%, 100% {{ background-position: 0% 50%; }}
+            50% {{ background-position: 100% 50%; }}
+        }}
+        @keyframes pulse {{
+            0%, 100% {{ transform: scale(1); opacity: 1; }}
+            50% {{ transform: scale(1.2); opacity: 0.7; }}
+        }}
+        /* Adjust body padding when banner is visible */
+        body.has-scanning-banner {{
+            padding-top: 44px;
+        }}
+        body.has-scanning-banner .scanning-banner + * {{
+            margin-top: 0;
+        }}
         .header {{
             background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
             padding: 2rem;
@@ -810,6 +855,12 @@ pub fn generate_html(
     </style>
 </head>
 <body>
+    <!-- Scanning Banner -->
+    <div id="scanningBanner" class="scanning-banner">
+        <span class="pulse"></span>
+        <span id="scanningText">Scanning library...</span>
+    </div>
+
     <header class="header">
         <h1>Music Catalog</h1>
         <div class="stats">
@@ -953,6 +1004,60 @@ pub fn generate_html(
     </div>
 
     <script>
+        // Scanning Status Polling
+        let scanStatusInterval = null;
+        let lastScanStatus = null;
+        
+        async function checkScanStatus() {{
+            try {{
+                const response = await fetch('/api/scan-status');
+                const status = await response.json();
+                
+                const banner = document.getElementById('scanningBanner');
+                const text = document.getElementById('scanningText');
+                
+                if (status.is_scanning) {{
+                    // Show banner
+                    banner.classList.add('visible');
+                    document.body.classList.add('has-scanning-banner');
+                    
+                    // Update text with progress
+                    const percent = status.total_files > 0 
+                        ? Math.round((status.processed_files / status.total_files) * 100)
+                        : 0;
+                    text.textContent = `${{status.current_phase}}... ${{status.processed_files.toLocaleString()}}/${{status.total_files.toLocaleString()}} tracks (${{percent}}%)`;
+                    
+                    // Refresh track list periodically to show new tracks
+                    if (!lastScanStatus || status.processed_files > lastScanStatus.processed_files + 50) {{
+                        loadTracks(state.currentPage);
+                        loadStats();
+                    }}
+                }} else {{
+                    // Hide banner
+                    banner.classList.remove('visible');
+                    document.body.classList.remove('has-scanning-banner');
+                    
+                    // One final refresh when scan completes
+                    if (lastScanStatus && lastScanStatus.is_scanning) {{
+                        loadTracks(state.currentPage);
+                        loadStats();
+                        loadFilters();
+                        showToast('Library scan complete!');
+                    }}
+                }}
+                
+                lastScanStatus = status;
+            }} catch (error) {{
+                console.error('Failed to check scan status:', error);
+            }}
+        }}
+        
+        // Start polling when page loads
+        document.addEventListener('DOMContentLoaded', () => {{
+            checkScanStatus(); // Check immediately
+            scanStatusInterval = setInterval(checkScanStatus, 2000); // Then every 2 seconds
+        }});
+        
         // Toast notification function
         function showToast(message) {{
             const container = document.getElementById('toastContainer');

@@ -1,5 +1,5 @@
 use crate::db::Database;
-use crate::models::Track;
+use crate::models::{ScanStatus, Track};
 use anyhow::Result;
 use axum::{
     body::Body,
@@ -14,15 +14,32 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
 /// Application state shared across handlers
 #[derive(Clone)]
-struct AppState {
-    catalog_dir: PathBuf,
-    music_dir: PathBuf,
+pub struct AppState {
+    pub catalog_dir: PathBuf,
+    pub music_dir: PathBuf,
+    pub scan_status: Arc<RwLock<ScanStatus>>,
+}
+
+impl AppState {
+    pub fn new(catalog_dir: PathBuf, music_dir: PathBuf) -> Self {
+        Self {
+            catalog_dir,
+            music_dir,
+            scan_status: Arc::new(RwLock::new(ScanStatus::default())),
+        }
+    }
+
+    pub fn update_scan_status(&self, status: ScanStatus) {
+        if let Ok(mut guard) = self.scan_status.write() {
+            *guard = status;
+        }
+    }
 }
 
 /// Search query parameters
@@ -176,6 +193,18 @@ async fn api_filters(
     Ok(Json(FiltersResponse { artists, genres }))
 }
 
+/// API handler: Get scan status
+async fn api_scan_status(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<ScanStatus>, StatusCode> {
+    let status = state
+        .scan_status
+        .read()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .clone();
+    Ok(Json(status))
+}
+
 /// Convert Track to TrackView for API
 fn track_to_view(track: Track, music_dir: &Path) -> TrackView {
     // Convert absolute path to relative path for the audio URL
@@ -254,7 +283,11 @@ fn get_local_ips() -> Vec<String> {
     ips
 }
 
-pub async fn start_server(catalog_dir: PathBuf, music_dir: PathBuf, port: u16) -> Result<()> {
+pub async fn start_server(
+    catalog_dir: PathBuf,
+    music_dir: PathBuf,
+    port: u16,
+) -> Result<()> {
     println!("╔══════════════════════════════════════════════════════════╗");
     println!("║             Music Catalog Server Started                 ║");
     println!("╚══════════════════════════════════════════════════════════╝");
@@ -282,14 +315,12 @@ pub async fn start_server(catalog_dir: PathBuf, music_dir: PathBuf, port: u16) -
     println!("    GET /api/search?q=query&page=1&limit=50");
     println!("    GET /api/stats");
     println!("    GET /api/filters");
+    println!("    GET /api/scan-status");
     println!();
     println!("Press Ctrl+C to stop the server");
     println!();
 
-    let state = Arc::new(AppState {
-        catalog_dir: catalog_dir.clone(),
-        music_dir: music_dir.clone(),
-    });
+    let state = Arc::new(AppState::new(catalog_dir.clone(), music_dir.clone()));
 
     let cors = CorsLayer::permissive();
 
@@ -297,7 +328,8 @@ pub async fn start_server(catalog_dir: PathBuf, music_dir: PathBuf, port: u16) -
     let api_routes = Router::new()
         .route("/search", get(api_search))
         .route("/stats", get(api_stats))
-        .route("/filters", get(api_filters));
+        .route("/filters", get(api_filters))
+        .route("/scan-status", get(api_scan_status));
 
     let app = Router::new()
         .nest("/api", api_routes)

@@ -2,6 +2,42 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Status of the background scanning process
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanStatus {
+    pub is_scanning: bool,
+    pub total_files: usize,
+    pub processed_files: usize,
+    pub current_phase: String,
+    pub eta_seconds: Option<u64>,
+}
+
+impl Default for ScanStatus {
+    fn default() -> Self {
+        Self {
+            is_scanning: false,
+            total_files: 0,
+            processed_files: 0,
+            current_phase: "Idle".to_string(),
+            eta_seconds: None,
+        }
+    }
+}
+
+impl ScanStatus {
+    pub fn progress_percentage(&self) -> f64 {
+        if self.total_files == 0 {
+            0.0
+        } else {
+            (self.processed_files as f64 / self.total_files as f64) * 100.0
+        }
+    }
+
+    pub fn remaining_files(&self) -> usize {
+        self.total_files.saturating_sub(self.processed_files)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Track {
     pub path: PathBuf,
